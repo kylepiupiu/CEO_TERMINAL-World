@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex,nofollow">
+<title>CEO TERMINAL · V4 4497 网页试玩</title>
+<link rel="icon" href="index.icon.png"><link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#0c1921;color:#f8f3e9;overflow:hidden;font:16px/1.55 system-ui,sans-serif}
+#canvas{display:block;outline:none;touch-action:none}
+#cover{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(142deg,#192f37,#091621);overflow:auto;padding:22px}
+section{width:min(450px,96%);padding:8px 0 8px 21px;border-left:3px solid #79d4ba}small{font:bold 13px monospace;color:#93e0c9;letter-spacing:1px}
+h1{font-size:clamp(24px,6vw,34px);letter-spacing:1px;line-height:1.2;margin:10px 0 20px}
+p{font-size:15px;margin:6px 0;overflow-wrap:anywhere}footer{font-size:13px;color:#b6c9ca;margin-top:12px}
+progress{height:9px;width:100%;accent-color:#7bdfbe;border:0;display:block;background:#334b54;margin:13px 0}
+progress::-webkit-progress-bar{background:#334b54}progress::-webkit-progress-value{background:#7bdfbe}
+button{background:#f5c682;color:#112532;font:bold 16px system-ui;padding:10px 20px;border-radius:6px;border:none;margin-top:8px;cursor:pointer}
+[hidden]{display:none!important}
+</style></head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<main id="cover"><section>
+<small>V4　 /　 4497　 ·　 网页试玩</small>
+<h1>CEO TERMINAL</h1>
+<p id="status" role="status">正在准备引擎…</p>
+<progress id="bar" max="100" value="0"></progress>
+<footer id="help">建议横屏，在 Safari 中打开。首次加载约 86 MB（未压缩）。</footer>
+<noscript>请允许浏览器执行 JavaScript。</noscript>
+<button id="retry" hidden onclick="location.reload()">重新加载</button>
+</section></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+let failed=false,frameReady=false,slow;
+function show(message){
+ if(failed)return;
+ el('status').textContent=message;
+ clearTimeout(slow);
+ slow=setTimeout(()=>{el('help').textContent='这一阶段已超过 30 秒。若进度不再变化，请截图保留提示。';el('retry').hidden=false},30000);
+}
+function report(error){
+ if(failed)return;
+ clearTimeout(slow);failed=true;
+ el('cover').hidden=false;el('bar').hidden=true;el('retry').hidden=false;
+ el('status').textContent='加载中断 · '+String(error?.message||error||'启动失败').slice(0,160);
+ el('help').textContent='请在 Safari 中重试。如果仍然失败，请截图保留这条提示。';
+}
+window.addEventListener('error',event=>{if(!frameReady)report(event.message)});
+window.addEventListener('unhandledrejection',event=>{if(!frameReady)report(event.reason)});
+el('canvas').addEventListener('webglcontextlost',()=>report('WebGL 画面连接中断'));
+show('正在读取引擎脚本…');
+</script>
+<script src="index.js" onerror="report('引擎脚本下载失败')"></script>
+<script>
+const packSize=46129448, partSize=3072000, wasmSize=39514754, count=Math.ceil(packSize/partSize);
+let gotPack=0,gotEngine=0,engineReady=false;
+function progress(){
+ const percent=Math.min(100,Math.floor((gotPack+gotEngine)*100/(packSize+wasmSize)));
+ el('bar').value=percent;
+ show(percent<100?'加载引擎和场景　'+percent+'%':engineReady?'正在准备游戏画面…':'正在初始化引擎…');
+}
+async function download(i){
+ const expected=Math.min(partSize,packSize-i*partSize);
+ for(let attempt=0;attempt<3;attempt++){
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),25000);
+  try{
+   const res=await fetch('assets/part-'+String(i).padStart(2,'0')+'.bin',{signal:ctl.signal,cache:attempt?'reload':'default'});
+   if(!res.ok)throw Error('HTTP '+res.status);
+   const data=await res.arrayBuffer();
+   if(data.byteLength!==expected)throw Error('文件长度不符');
+   return new Uint8Array(data);
+  }catch(e){
+   if(attempt===2)throw Error('资源 '+(i+1)+' / '+count+' · '+e.message);
+   await new Promise(r=>setTimeout(r,800*(attempt+1)));
+  }finally{clearTimeout(timer)}
+ }
+}
+async function preparePack(){
+ const bytes=new Uint8Array(packSize);
+ let next=0;
+ async function worker(){
+  while(next<count&&!failed){
+   const i=next++,data=await download(i);
+   bytes.set(data,i*partSize);gotPack+=data.length;progress();
+  }
+ }
+ await Promise.all([worker(),worker(),worker()]);
+ const digest=await crypto.subtle.digest('SHA-256',bytes);
+ const hex=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+ if(hex!=='590d041d84cee0d4c61923da9a386ef89578854850d3dabde884927d6650bb41')throw Error('4497 游戏资源校验未通过');
+ return bytes;
+}
+async function run(){
+ const missing=window.Engine.getMissingFeatures({threads:false});
+ if(missing.length)throw Error(missing.join(' / '));
+ const engine=new window.Engine({args:['--main-pack','index.pck'],canvas:el('canvas'),canvasResizePolicy:2,emscriptenPoolSize:8,ensureCrossOriginIsolationHeaders:true,executable:'index',experimentalVK:false,fileSizes:{'index.wasm':wasmSize,'index.pck':packSize},focusCanvas:true,gdextensionLibs:[],godotPoolSize:4,onProgress:current=>{if(!engineReady){gotEngine=Math.min(current,wasmSize);progress()}}});
+ progress();
+ await Promise.all([engine.init('index').then(()=>{gotEngine=wasmSize;engineReady=true;progress()}),preparePack().then(data=>engine.preloadFile(data,'index.pck'))]);
+ if(failed)return;
+ show('正在进入游戏…');
+ await engine.start();
+ if(failed)return;
+ clearTimeout(slow);frameReady=true;el('cover').hidden=true;el('canvas').focus();
+}
+run().catch(report);
+</script>
+</body></html>

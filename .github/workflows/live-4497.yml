@@ -1,0 +1,62 @@
+name: Verify 4497 east live web playtest
+on:
+  push:
+    branches: [qa/live-4497-east]
+    paths: [.github/workflows/live-4497.yml]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - name: Prepare browser
+        run: |
+          npm install --no-audit --no-fund playwright@1.57.0 pngjs@7.0.0
+          if [ "${{ matrix.browser }}" = webkit ]; then
+            npx playwright install --with-deps webkit
+          fi
+      - name: Verify public page, all data chunks, WebGL and first frame
+        env:
+          BROWSER: ${{ matrix.browser }}
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          cat > check.cjs <<'NODE'
+          const pw=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),{PNG}=require('pngjs');
+          (async()=>{
+            const name=process.env.BROWSER;
+            const browser=await pw[name].launch(name==='chromium'?{channel:'chrome',args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
+            const page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1,locale:'zh-CN'});
+            const parts=new Set(),errors=[];
+            page.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',e.message)});
+            page.on('console',m=>console.log('browser',m.type(),m.text().slice(0,250)));
+            page.on('response',r=>{if(r.ok() && /part-\d\d\.bin$/.test(r.url()))parts.add(r.url());if(!r.ok())console.log('HTTP',r.status(),r.url())});
+            try{
+              const response=await page.goto('https://kylepiupiu.github.io/CEO_TERMINAL-World/v4-4497-east/',{waitUntil:'domcontentloaded',timeout:60000});
+              assert.equal(response.status(),200);assert.match(await page.title(),/4497 东区重绘/);
+              await page.waitForFunction(()=>document.querySelector('#cover')?.hidden||document.querySelector('#status')?.innerText.includes('加载中断'),null,{timeout:100000});
+              console.log('Status',await page.locator('#status').textContent(),'all parts',parts.size);
+              assert.ok(await page.locator('#cover').isHidden());assert.equal(parts.size,16);
+              await page.waitForTimeout(6000);
+              const screen=await page.evaluate(()=>{const c=document.querySelector('#canvas');return [c.width,c.height,!!c.getContext('webgl2')]});
+              const png=PNG.sync.read(await page.screenshot({path:'opening.png'}));
+              const colors=new Set();for(let i=0;i<png.data.length;i+=16)colors.add(png.data.readUInt32BE(i));
+              console.log('LIVE',name,screen,'sample colors',colors.size,'exceptions',errors);
+              assert.ok(screen[0]>600&&screen[1]>300&&screen[2]);assert.ok(colors.size>100);assert.deepEqual(errors,[]);
+            }finally{
+              if(!fs.existsSync('opening.png'))await page.screenshot({path:'diagnostic.png'}).catch(()=>{});
+              await browser.close();
+            }
+          })().catch(e=>{console.error(e);process.exit(1)});
+          NODE
+          xvfb-run -a node check.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-4497-${{ matrix.browser }}
+          path: '*.png'
+          retention-days: 5

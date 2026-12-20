@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex,nofollow">
+<title>CEO TERMINAL · V4 4497 东区重绘试玩</title>
+<link rel="icon" href="index.icon.png"><link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#0c1921;color:#f8f3e9;overflow:hidden;font:16px/1.55 system-ui,sans-serif}
+#canvas{display:block;outline:none;touch-action:none}
+#cover{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(142deg,#192f37,#091621);overflow:auto;padding:22px}
+section{width:min(450px,96%);padding:8px 0 8px 21px;border-left:3px solid #79d4ba}small{font:bold 13px monospace;color:#93e0c9;letter-spacing:1px}
+h1{font-size:clamp(24px,6vw,34px);letter-spacing:1px;line-height:1.2;margin:10px 0 20px}
+p{font-size:15px;margin:6px 0;overflow-wrap:anywhere}footer{font-size:13px;color:#b6c9ca;margin-top:12px}
+progress{height:9px;width:100%;accent-color:#7bdfbe;border:0;display:block;background:#334b54;margin:13px 0}
+progress::-webkit-progress-bar{background:#334b54}progress::-webkit-progress-value{background:#7bdfbe}
+button{background:#f5c682;color:#112532;font:bold 16px system-ui;padding:10px 20px;border-radius:6px;border:none;margin-top:8px;cursor:pointer}
+[hidden]{display:none!important}
+</style></head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<main id="cover"><section>
+<small>V4　 /　 4497　 ·　 东区重绘　 /　 手机试玩</small>
+<h1>CEO TERMINAL</h1>
+<p id="status" role="status">正在准备引擎…</p>
+<progress id="bar" max="100" value="0"></progress>
+<footer id="help">建议横屏，在 Safari 中打开。首次加载约 59 MB（压缩模式）。</footer>
+<a id="backup" hidden style="display:block;color:#9bebd9;margin-top:10px" href="?raw=1">改用原始引擎加载</a><noscript>请允许浏览器执行 JavaScript。</noscript>
+<button id="retry" hidden onclick="location.reload()">重新加载</button>
+</section></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+let failed=false,frameReady=false,slow;
+function show(message){
+ if(failed)return;
+ el('status').textContent=message;
+ clearTimeout(slow);
+ slow=setTimeout(()=>{el('help').textContent='这一阶段已超过 30 秒。若进度不再变化，请截图保留提示。';el('retry').hidden=false},30000);
+}
+function report(error){
+ if(failed)return;
+ clearTimeout(slow);failed=true;
+ el('cover').hidden=false;el('bar').hidden=true;if(!location.search.includes('raw=1'))el('backup').hidden=false;el('retry').hidden=false;
+ el('status').textContent='加载中断 · '+String(error?.message||error||'启动失败').slice(0,160);
+ el('help').textContent='请在 Safari 中重试。如果仍然失败，请截图保留这条提示。';
+}
+window.addEventListener('error',event=>{if(!frameReady)report(event.message)});
+window.addEventListener('unhandledrejection',event=>{if(!frameReady)report(event.reason)});
+el('canvas').addEventListener('webglcontextlost',()=>report('WebGL 画面连接中断'));
+show('正在读取引擎脚本…');
+</script>
+<script src="index.js" onerror="report('引擎脚本下载失败')"></script>
+<script>
+const packSize=48128756, partSize=3072000, wasmSize=39514754, count=Math.ceil(packSize/partSize);
+let gotPack=0,gotEngine=0,engineReady=false;
+function progress(){
+ const percent=Math.min(100,Math.floor((gotPack+gotEngine)*100/(packSize+wasmSize)));
+ el('bar').value=percent;
+ show(percent<100?(engineReady?'加载场景　':'加载引擎　')+percent+'%':engineReady?'正在准备游戏画面…':'正在初始化引擎…');
+}
+const cores=[["core0.bin", 2951700, "17e278e1453786a74fe4a6bfb52c48f153748460217379d7762049812aa3d41d"], ["core1.bin", 1970387, "c08cc571151d0bc75003a01bdf293dccf68ec38af0a0bdfb56cbfce9cd9e23df"], ["core2.bin", 2150092, "330e888fc0eec8dd9a27b835fb2d4c7320cc3e38f0858d73c8c4110462ef59c7"], ["core3.bin", 3042837, "86f1ed23f79ae1ccde55b8d41bd831628444f0bee56a81dccae2005ac0102bcd"]];
+const packs=["6b075a184632458fbe19c926511755d333f5d73d71f5dc42346db3a22490be51", "8b5501a51dc500015aae46ee4589a1bc5c3edbee314bcc46aff253fb1eaff200", "5b1108086350d27480bce71dd878c2ceda2362936acafcbdbd0975d8721555c4", "e8c1a4f8472024697d8bd6143dff85c5c252ec5a27a73a13ddccb89b7cea77ff", "3ad2d93b99ce953a82a626b5ba36e832446fc7fb529f457059d7598064a507a4", "5ba5e8955f7bb7eb24065abbe1cdf02a695334135d947ee5bceaeb9d6d7a2127", "685316f01c9b22714bd4df2cd9613eeb2662e790874a0ae8a580ceac623c1326", "a15ce0e334b3f49a1bfd33c0eaf6572d595d3da32123c7635f31f92eeae84c00", "0226a99c3f47e62fc69f521e670e46b168dc516a5751b45361afaf0cbb1d086b", "8cd35e8261b084e1e62cb89afc3bd39e948a0c0a392ec420973fb44f18fc1e33", "676fd27926df4f158741ed675afcba1528769f9cc44701ca37101ecbc4d68046", "b49dd9a4af41aea3f6ddb8605b0fe277b6b70f5ab8b364851b3b1c408d46e44a", "4ab0a034893c17eefa69ae3d4f9a1dedb9f0e8fc5c7a3b81f2f7b1c05bafb9a2", "c8ce35a9adaa5fc4a99f4f8e708eb6c703efde85b50c9c70f8d7e6637895de83", "55b68d9583228b6aa2e734c2aa5d2e3869b4e9f5ce8d4285e2d70c37f4e85270", "f35c2920d64b4c7e57894a6122effd51a34429ffc7712947dbf9bd6621a2cc2c"];
+async function sha(bytes){
+ return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function receive(path,length,hash,tag){
+ for(let t=0;t<4;t++){
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),45000);
+  try {
+   const r=await fetch(path,{signal:ctl.signal,cache:t?'reload':'default'});
+   if(!r.ok)throw Error('HTTP '+r.status);
+   const b=new Uint8Array(await r.arrayBuffer());
+   if(b.length!==length || await sha(b)!==hash)throw Error('分片校验失败');
+   return b;
+  }catch(err){
+   if(t===3)throw Error(tag+' · '+err.message);
+   show(tag+' · 正在重试 '+(t+1)+'/3');
+   await new Promise(resolve=>setTimeout(resolve,800*(t+1)));
+  }finally{clearTimeout(timer)}
+ }
+}
+window.ctWasm=async function(){
+ if(typeof DecompressionStream==='undefined'||location.search.includes('raw=1')){
+   show('正在读取原始引擎…');
+   return fetch('index.wasm');
+ }
+ let n=0;
+ return new Response(new ReadableStream({async pull(ctrl){
+   try{
+    if(n===cores.length){ctrl.close();return}
+    const i=n++,bytes=await receive(...cores[i],'引擎 '+(i+1)+'/4');
+    const reader=new Response(bytes).body.pipeThrough(new DecompressionStream('gzip')).getReader();
+    let total=0;
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      total+=value.length;ctrl.enqueue(value);
+    }
+    if(total!==Math.min(10000000,wasmSize-i*10000000))throw Error('引擎长度错误');
+   }catch(e){report(e);ctrl.error(e)}
+ }}),{headers:{'Content-Type':'application/wasm'}});
+};
+async function download(i){
+ const expected=Math.min(partSize,packSize-i*partSize);
+ return receive('assets/part-'+String(i).padStart(2,'0')+'.bin',expected,packs[i],'场景 '+(i+1)+'/'+count);
+}
+async function preparePack(){
+ const bytes=new Uint8Array(packSize);
+ let next=0;
+ async function worker(){
+  while(next<count&&!failed){
+   const i=next++,data=await download(i);
+   bytes.set(data,i*partSize);gotPack+=data.length;progress();
+  }
+ }
+ await Promise.all([worker(),worker()]);
+ const digest=await crypto.subtle.digest('SHA-256',bytes);
+ const hex=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+ if(hex!=='55704407921f9737d8864bf2887d4790eef8102c33ac21efcd62fe2bf3d837fc')throw Error('4497 游戏资源校验未通过');
+ return bytes;
+}
+async function run(){
+ const missing=window.Engine.getMissingFeatures({threads:false});
+ if(missing.length)throw Error(missing.join(' / ').includes('WebGL2')?'无法启动 WebGL 2，请用 Safari 单独打开并关闭其他游戏标签页':missing.join(' / '));
+ const engine=new window.Engine({args:['--main-pack','index.pck'],canvas:el('canvas'),canvasResizePolicy:2,emscriptenPoolSize:8,ensureCrossOriginIsolationHeaders:true,executable:'index',experimentalVK:false,fileSizes:{'index.wasm':wasmSize,'index.pck':packSize},focusCanvas:true,gdextensionLibs:[],godotPoolSize:4,onProgress:current=>{if(!engineReady){gotEngine=Math.min(current,wasmSize);progress()}}});
+ progress();
+ await engine.init('index');gotEngine=wasmSize;engineReady=true;progress();
+ await engine.preloadFile(await preparePack(),'index.pck');
+ if(failed)return;
+ show('正在进入游戏…');
+ await engine.start();
+ if(failed)return;
+ clearTimeout(slow);frameReady=true;el('cover').hidden=true;el('canvas').focus();
+}
+run().catch(report);
+</script>
+</body></html>

@@ -1,0 +1,74 @@
+name: Diagnose desktop WebKit at Retina scale
+on:
+  push:
+    branches: [qa/mac-4497-trace]
+    paths: [.github/workflows/live-4497.yml]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline, capped, shader, direct]
+    steps:
+      - name: Prepare desktop WebKit
+        run: |
+          npm install --no-audit --no-fund playwright@1.57.0 pngjs@7.0.0
+          npx playwright install --with-deps webkit
+      - name: Trace rendering and reallocation
+        env:
+          MODE: ${{ matrix.mode }}
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          cat > test.cjs <<'NODE'
+          const pw=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),{PNG}=require('pngjs');
+          (async()=>{
+            const mode=process.env.MODE;
+            const browser=await pw.webkit.launch();
+            const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:2,locale:'zh-CN'});
+            let lost=0,err=0;
+            page.on('dialog',async d=>{console.log('TRACE dialog',d.message());lost++;await d.dismiss()});
+            page.on('pageerror',e=>console.log('PAGE ERROR',e.message));
+            page.on('console',m=>{if(m.type()==='error')err++;console.log('browser',m.type(),m.text().slice(0,520))});
+            await page.addInitScript(()=>{
+              const gl=WebGL2RenderingContext.prototype,blit=gl.blitFramebuffer,seen=new Set();
+              gl.blitFramebuffer=function(...args){
+                const from=this.getParameter(this.READ_FRAMEBUFFER_BINDING),to=this.getParameter(this.DRAW_FRAMEBUFFER_BINDING);
+                const src=from&&this.getFramebufferAttachmentParameter(this.READ_FRAMEBUFFER,this.COLOR_ATTACHMENT0,this.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+                const dst=to&&this.getFramebufferAttachmentParameter(this.DRAW_FRAMEBUFFER,this.COLOR_ATTACHMENT0,this.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+                const value=JSON.stringify([args,!!from,!!to,from===to,!!src,!!dst,src===dst]);
+                if(!seen.has(value)&&seen.size<15){console.log('TRACE transfer',value);seen.add(value)}
+                return blit.apply(this,args);
+              };
+            });
+            const url='https://kylepiupiu.github.io/CEO_TERMINAL-World/play/?r=2';
+            await page.route(url,async r=>{
+              const response=await r.fetch();let body=await response.text();
+              assert.match(body,/手机试玩 · R2/);
+              if(mode!=='baseline')body=body.replace('GodotDisplayScreen.hidpi?window.devicePixelRatio||1:1','1');
+              if(mode==='shader')body=body.replace('context.defaultFboForbidBlitFramebuffer=false','context.defaultFboForbidBlitFramebuffer=true').replaceAll('varying lowp vec2 tex','varying highp vec2 tex');
+              if(mode==='direct')body=body.replace('var contextHandle=GL.createContext(canvas,contextAttributes)','contextAttributes.renderViaOffscreenBackBuffer=false;contextAttributes.preserveDrawingBuffer=false;var contextHandle=GL.createContext(canvas,contextAttributes)');
+              await r.fulfill({response,body});
+            });
+            try{
+              await page.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
+              await page.waitForFunction(()=>document.querySelector('#cover')?.hidden||document.querySelector('#status')?.innerText.includes('加载中断'),null,{timeout:110000});
+              await page.waitForTimeout(4500);
+              const screen=await page.evaluate(()=>{let c=document.querySelector('#canvas');return [c.width,c.height,c.getContext('webgl2').isContextLost()]});
+              const png=PNG.sync.read(await page.screenshot({path:'opening.png',scale:'css'}));
+              const colors=new Set();for(let i=0;i<png.data.length;i+=16)colors.add(png.data.readUInt32BE(i));
+              console.log('TRACE result',mode,screen,colors.size,lost,err,await page.locator('#status').textContent());
+              assert.ok(await page.locator('#cover').isHidden());assert.ok(screen[0]>=1440&&screen[1]>=900&&!screen[2]);assert.ok(colors.size>100);assert.equal(lost,0);
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exit(1)});
+          NODE
+          xvfb-run -a node test.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-${{ matrix.mode }}
+          path: '*.png'
+          retention-days: 7
